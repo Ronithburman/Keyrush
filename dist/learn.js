@@ -1,0 +1,110 @@
+(() => {
+  'use strict';
+  const {lessons,fingers,generate,Round,cleanProgress,complete}=KeyRushLearn;
+  const $=id=>document.getElementById(id),storageKey='keyrush-learn-v1';
+  let saved,storageAvailable=true;
+  try{saved=JSON.parse(localStorage.getItem(storageKey));}catch{storageAvailable=false;}
+  const progress=cleanProgress(saved);
+  let lesson=lessons.find(l=>l.id===progress.last),round=null,running=false,currentMode='sprint';
+  const panel=document.createElement('section');
+  panel.id='learn-panel';panel.className='game learn';panel.hidden=true;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','learn-tab');
+  panel.innerHTML=`
+    <div class="learn-header"><div><span class="eyebrow">HOME ROW / GUIDED PRACTICE</span><h2>A little practice. Lasting progress.</h2></div><div class="course-count"><strong id="l-mastered">0 / 8</strong><span>lessons mastered</span></div></div>
+    <div class="learn-layout"><aside class="lesson-sidebar"><h3>Your learning path</h3><div id="l-lessons" class="lesson-list"></div><p>Go at your own pace. Every lesson is open.</p></aside>
+    <div class="lesson-main"><div class="lesson-heading"><div><span class="eyebrow" id="l-number"></span><h3 id="l-title"></h3></div><label class="hint-toggle"><input type="checkbox" id="l-hints" checked> Finger hints</label></div>
+    <p class="lesson-description" id="l-description"></p>
+    <div class="lesson-stats"><span><strong id="l-accuracy">—</strong> accuracy</span><span><strong id="l-count">0 / 40</strong> keys</span><span id="l-mastery">0 / 2 qualifying rounds</span></div>
+    <progress id="l-progress" value="0" max="40" aria-label="Round progress"></progress>
+    <div class="practice-surface" id="l-surface"><div id="l-prompt" aria-hidden="true"></div><label for="l-input" class="sr-only">Practice typing</label><input id="l-input" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="l-instruction l-feedback" disabled><span class="practice-focus">Click here to continue typing</span></div>
+    <div class="practice-feedback" id="l-feedback" role="status" aria-live="polite">Start when your fingers are ready.</div>
+    <div class="lesson-actions"><button class="learn-primary" id="l-start">Start lesson</button><button class="learn-secondary" id="l-next">Next lesson</button><span id="l-instruction">No timer. Aim for 95% accuracy in two rounds.</span></div>
+    <div id="l-result" class="lesson-result" hidden><h4 id="l-result-title"></h4><p id="l-result-copy"></p><div class="result-links"><button class="learn-secondary" data-mode="sprint">Build speed in Sprint ↗</button><button class="learn-secondary" data-mode="arcade">Take a break in Arcade ↗</button></div></div>
+    <div class="finger-guide" id="l-guide"><div class="finger-cue"><span class="next-key" id="l-key">F</span><div><strong id="l-finger">Left index finger</strong><span>Return to the home row after each key.</span></div></div><div class="keyboard" id="l-keyboard" role="img" aria-label="QWERTY keyboard. Home row: A S D F G H J K L semicolon. F and J have raised bumps."></div><div class="finger-legend"><div><strong>LEFT HAND</strong><span>A · little &nbsp; S · ring &nbsp; D · middle &nbsp; F / G · index</span></div><div><strong>RIGHT HAND</strong><span>J / H · index &nbsp; K · middle &nbsp; L · ring &nbsp; ; · little</span></div></div><p class="placement-tip">Find the bumps on <b>F</b> and <b>J</b> without looking. Rest your other fingers on the home row and your thumbs over Space.</p></div>
+    <p class="learn-storage" id="l-storage"></p><p class="learn-mobile">For finger-placement practice, use a physical QWERTY keyboard.</p>
+    </div></div>`;
+  $('sprint-panel').before(panel);
+  const tab=document.createElement('button');tab.id='learn-tab';tab.role='tab';tab.textContent='01 / Learn';tab.setAttribute('aria-controls','learn-panel');tab.setAttribute('aria-selected','false');tab.tabIndex=-1;
+  const tabs=document.querySelector('.mode-tabs');tabs.prepend(tab);$('sprint-tab').textContent='02 / Sprint';$('arcade-tab').textContent='03 / Arcade';
+  const modes=['learn','sprint','arcade'];
+  function changeMode(mode,focusTab=false){
+    if(!modes.includes(mode))mode='learn';
+    currentMode=mode;
+    for(const name of modes){$(name+'-panel').hidden=name!==mode;$(name+'-tab').setAttribute('aria-selected',String(name===mode));$(name+'-tab').tabIndex=name===mode?0:-1;}
+    const copy={learn:['01','GUIDED PRACTICE','Find your keys. Build your confidence.','Accuracy first. Speed will follow.'],sprint:['02','TIME ATTACK','Just you, the keys, and the clock.','restart your sprint'],arcade:['03','ARCADE SURVIVAL','Just you, the keys, and a sky full of words.','pause your orbit']}[mode];
+    document.querySelector('.mode-label').innerHTML='<span>'+copy[0]+'</span> / '+copy[1];document.querySelector('.intro p').textContent=copy[2];
+    document.querySelector('.below>div:first-child').innerHTML=mode==='learn'?'Practice at your own pace.':'<span class="key">esc</span> '+copy[3];
+    document.dispatchEvent(new CustomEvent('keyrush:mode',{detail:mode}));
+    try{history.replaceState(null,'','#'+mode);}catch{}
+    if(focusTab)$(mode+'-tab').focus();
+  }
+  modes.forEach(mode=>$(mode+'-tab').onclick=()=>changeMode(mode));
+  tabs.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();let i=modes.indexOf(currentMode);i=e.key==='Home'?0:e.key==='End'?2:(i+(e.key==='ArrowRight'?1:2))%3;changeMode(modes[i],true);});
+  panel.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>changeMode(button.dataset.mode,true));
+  window.addEventListener('hashchange',()=>changeMode(location.hash.slice(1)));
+  function save(){try{localStorage.setItem(storageKey,JSON.stringify(progress));storageAvailable=true;}catch{storageAvailable=false;}$('l-storage').textContent=storageAvailable?'Progress saved in this browser. No account needed.':'Progress is available for this visit only. Browser storage is unavailable.';}
+  function renderPath(){
+    $('l-lessons').replaceChildren();
+    lessons.forEach((item,index)=>{
+      const record=progress.records[item.id],mastered=record?.passes>=2;
+      const button=document.createElement('button');button.className='lesson-item';button.setAttribute('aria-current',String(item.id===lesson.id));
+      const number=document.createElement('span');number.className='lesson-index';number.textContent=mastered?'✓':String(index+1).padStart(2,'0');
+      const info=document.createElement('span'),title=document.createElement('strong'),status=document.createElement('small');title.textContent=item.title;status.textContent=mastered?'Mastered':record?.passes===1?'1 of 2 rounds at 95%':record?.rounds?'Keep practicing':index<5?'Single keys':item.kind==='words'?'Real words':item.kind==='pairs'?'Two-letter groups':'Three-letter groups';info.append(title,status);button.append(number,info);button.onclick=()=>selectLesson(item);$('l-lessons').append(button);
+    });
+    $('l-mastered').textContent=lessons.filter(l=>progress.records[l.id]?.passes>=2).length+' / '+lessons.length;
+  }
+  const keyNodes=new Map();
+  for(const row of ['qwertyuiop','asdfghjkl;','zxcvbnm',' ']){const el=document.createElement('div');el.className='keyboard-row';for(const key of row){const node=document.createElement('span');node.className='keyboard-key'+(key===' '?' space-key':'')+('fj'.includes(key)?' anchor-key':'');node.textContent=key===' '?'space':key.toUpperCase();node.dataset.home=String(key in fingers);el.append(node);keyNodes.set(key,node);}$('l-keyboard').append(el);}
+  function updateGuide(){
+    const key=round?.next||lesson.keys[0];
+    $('l-key').textContent=key===' '?'␣':key.toUpperCase();$('l-finger').textContent=fingers[key]||'';
+    for(const [char,node] of keyNodes){node.classList.toggle('learned',lesson.keys.includes(char));node.classList.toggle('next',char===key);}
+    $('l-guide').hidden=!progress.hints;
+    $('l-input').setAttribute('aria-label','Practice typing. Next key: '+(key===' '?'Space':key===';'?'semicolon':key.toUpperCase())+(progress.hints?'. '+fingers[key]:''));
+  }
+  function paint(){
+    const frag=document.createDocumentFragment();
+    for(let i=0;i<round.text.length;i++){const node=document.createElement('span');node.textContent=round.text[i]===' '?'␣':round.text[i];node.className=i<round.position?'done':i===round.position?'current':'';frag.append(node);}
+    $('l-prompt').replaceChildren(frag);$('l-prompt').classList.toggle('single-keys',lesson.kind==='single');
+    const current=$('l-prompt').querySelector('.current');if(current)$('l-surface').scrollTop=Math.max(0,current.offsetTop-$('l-prompt').offsetTop-45);
+    $('l-count').textContent=round.position+' / '+round.text.length;$('l-accuracy').textContent=round.attempts?Math.floor(round.accuracy)+'%':'—';$('l-progress').max=round.text.length;$('l-progress').value=round.position;
+    updateGuide();
+  }
+  function freshRound(){round=new Round(generate(lesson,progress.weak));paint();}
+  function selectLesson(item){
+    lesson=item;running=false;progress.last=item.id;save();renderPath();
+    $('l-number').textContent='LESSON '+String(lessons.indexOf(item)+1).padStart(2,'0')+' / 08';$('l-title').textContent=item.title;$('l-description').textContent=item.description;
+    $('l-mastery').textContent=(progress.records[item.id]?.passes||0)+' / 2 qualifying rounds';$('l-input').disabled=true;$('l-surface').classList.remove('running');$('l-start').textContent='Start lesson';$('l-result').hidden=true;$('l-next').disabled=lessons.indexOf(item)===lessons.length-1;
+    $('l-feedback').textContent='Start when your fingers are ready.';$('l-feedback').classList.remove('mistake');freshRound();
+  }
+  function start(){freshRound();running=true;$('l-result').hidden=true;$('l-start').textContent='Restart round';$('l-input').disabled=false;$('l-input').value='';$('l-surface').classList.add('running');$('l-feedback').classList.remove('mistake');$('l-feedback').textContent=lesson.kind==='single'?'Type each highlighted key. No spaces in this round.':'Type each group, then press Space at the ␣ mark.';$('l-input').focus({preventScroll:true});panel.querySelector('.lesson-heading').scrollIntoView({block:'start'});}
+  function finish(){
+    running=false;$('l-input').disabled=true;$('l-surface').classList.remove('running');const record=complete(progress,lesson,round);save();renderPath();
+    $('l-mastery').textContent=record.passes+' / 2 qualifying rounds';$('l-result').hidden=false;
+    $('l-result-title').textContent=record.passes>=2?'Lesson mastered. Nicely done.':round.accuracy>=95?'One strong round. Keep going.':'Every careful keystroke counts.';
+    const weak=Object.entries(round.errors).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([key])=>key===' '?'Space':key.toUpperCase());
+    $('l-result-copy').textContent=Math.floor(round.accuracy)+'% accuracy · '+round.text.length+' keys completed. '+(record.passes>=2?'Try the next lesson or practice again.':round.accuracy>=95?'Complete another round at 95% to master this lesson.':'Try again at a comfortable pace. Aim for 95%.')+(weak.length?' Focus on '+weak.join(', ')+'; future rounds will give them extra practice.':'');
+    $('l-feedback').textContent='Round complete.';$('l-start').textContent='Practice again';$('l-start').focus({preventScroll:true});
+  }
+  function type(key){
+    if(!running||currentMode!=='learn')return;
+    const expected=round.next,correct=round.type(key);
+    $('l-feedback').classList.toggle('mistake',!correct);
+    if(!correct)$('l-feedback').textContent='Try '+(expected===' '?'Space':expected.toUpperCase())+(progress.hints?' with '+fingers[expected].toLowerCase():'')+'. You can keep going.';
+    else $('l-feedback').textContent='Keep a comfortable rhythm.';
+    paint();if(round.done)finish();
+  }
+  $('l-input').addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
+    if(e.key==='Escape'){e.preventDefault();$('l-start').focus();return;}
+    if(e.key.length===1){e.preventDefault();if(!e.repeat)type(e.key);}
+    if(e.key==='Backspace')e.preventDefault();
+  });
+  // Support direct text input from mobile keyboards while blocking pasted completions.
+  $('l-input').addEventListener('beforeinput',e=>{if(e.inputType==='insertFromPaste'||e.inputType==='insertFromDrop'){e.preventDefault();return;}});
+  $('l-input').addEventListener('paste',e=>e.preventDefault());$('l-input').addEventListener('drop',e=>e.preventDefault());
+  $('l-input').addEventListener('input',e=>{const value=e.target.value;e.target.value='';for(const key of value){if(!running)break;type(key);}});
+  $('l-surface').onclick=()=>{if(running)$('l-input').focus({preventScroll:true});};
+  $('l-start').onclick=start;$('l-next').onclick=()=>{const next=lessons[lessons.indexOf(lesson)+1];if(next){selectLesson(next);$('l-start').focus({preventScroll:true});}};
+  $('l-hints').checked=progress.hints;$('l-hints').onchange=e=>{progress.hints=e.target.checked;save();updateGuide();};
+  selectLesson(lesson);changeMode(modes.includes(location.hash.slice(1))?location.hash.slice(1):'learn');
+})();
