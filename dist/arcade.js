@@ -7,7 +7,7 @@
   const panel=document.createElement('section');panel.id='arcade-panel';panel.className='game';panel.hidden=true;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','arcade-tab');
   panel.innerHTML=`
     <div class="arcade-toolbar"><span class="eyebrow">ORBIT / WORD DEFENCE</span><div class="arcade-options">
-    <label class="sr-only" for="a-difficulty">Arcade difficulty</label><select id="a-difficulty"><option value="normal">Normal · 3 shields</option><option value="beginner">Beginner · 5 shields</option></select>
+    <label class="sr-only" for="a-difficulty">Arcade difficulty</label><select id="a-difficulty"><option value="easy">Easy · 5 shields</option><option value="medium" selected>Medium · 3 shields</option><option value="hard">Hard · 2 shields</option></select>
     <button id="a-sound" aria-pressed="false">Sound off</button><button id="a-effects" aria-pressed="false">Low effects</button><button id="a-pause" disabled>Pause</button></div></div>
     <div class="arcade-hud"><div><small>SCORE</small><strong id="a-score">0000</strong></div><div><small>WAVE</small><strong id="a-wave">01</strong></div><div><small>ACCURACY</small><strong id="a-accuracy">100%</strong></div><div><small>SHIELDS</small><strong id="a-shields" aria-label="3 shields">●●●</strong></div></div>
     <div class="arena" id="arena" tabindex="0" role="group" aria-label="Typing defence arena" aria-describedby="a-help">
@@ -16,24 +16,24 @@
     <p id="a-copy">Type the words. Clear the skies.<br>Every correct letter fires a shot. Finish a word to take down its ship.</p>
     <div class="arcade-brief" id="a-brief"><span>TYPE TO TARGET</span><span>CLEAR EACH WAVE</span><span>PROTECT YOUR SHIELDS</span></div>
     <div class="arcade-summary" id="a-summary" hidden></div><button class="arcade-primary" id="a-start">Launch game ↗</button><button class="arcade-secondary" id="a-practice" hidden>Practice missed words</button><button class="arcade-secondary" id="a-restart" hidden>Start a new run</button>
-    <span class="arcade-best" id="a-best"></span><span class="arcade-mobile">Best played with a physical keyboard.</span></div></div>
+    <a class="arcade-secondary arcade-home" id="a-home" href="./" hidden>Back to home</a><span class="arcade-best" id="a-best"></span><span class="arcade-mobile">Best played with a physical keyboard.</span></div></div>
     <div class="arcade-bottom"><span id="a-message" role="status" aria-live="polite">Ready for launch.</span><span id="a-help">Type a first letter to lock on · Esc pauses</span></div>`;
   sprint.after(panel);
   const canvas=byId('a-canvas'),ctx=canvas.getContext('2d'),arena=byId('arena');
   let game=new ArcadeEngine(),active=false,sound=false,audio=null,last=0,shots=[],particles=[],flash=0,missUntil=0;
   let reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const labels=new Map();const stars=Array.from({length:60},(_,i)=>({x:((i*137.5)%997)/997,y:((i*79)%479)/479,r:i%4===0?1.3:.7}));
-  function bestKey(){return 'keyrush-orbit-best-'+byId('a-difficulty').value;}
+  function bestKey(){return 'keyrush-orbit-v2-best-'+byId('a-difficulty').value;}
   function readBest(){try{return Number(localStorage.getItem(bestKey()))||0;}catch{return 0;}}
   function bestText(){byId('a-best').textContent='PERSONAL BEST / '+readBest().toLocaleString()+' PTS';}
   function beep(freq,duration=.06){if(!sound)return;try{audio??=new (window.AudioContext||window.webkitAudioContext)();audio.resume();const o=audio.createOscillator(),gain=audio.createGain();o.type='sine';o.frequency.setValueAtTime(freq,audio.currentTime);gain.gain.setValueAtTime(.035,audio.currentTime);gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+duration);o.connect(gain);gain.connect(audio.destination);o.start();o.stop(audio.currentTime+duration);}catch{}}
-  function hud(){byId('a-score').textContent=String(game.score).padStart(4,'0');byId('a-wave').textContent=String(Math.max(1,game.wave)).padStart(2,'0');byId('a-accuracy').textContent=game.accuracy+'%';byId('a-shields').textContent='●'.repeat(Math.max(0,game.shields))+'○'.repeat((game.difficulty==='beginner'?5:3)-Math.max(0,game.shields));byId('a-shields').setAttribute('aria-label',game.shields+' shields');}
+  function hud(){byId('a-score').textContent=String(game.score).padStart(4,'0');byId('a-wave').textContent=String(Math.max(1,game.wave)).padStart(2,'0');byId('a-accuracy').textContent=game.accuracy+'%';byId('a-shields').textContent='●'.repeat(Math.max(0,game.shields))+'○'.repeat(game.maxShields-Math.max(0,game.shields));byId('a-shields').setAttribute('aria-label',game.shields+' shields');}
   function clearVisuals(){labels.forEach(el=>el.remove());labels.clear();shots=[];particles=[];flash=0;}
-  function start(practice=[]){game=new ArcadeEngine({difficulty:byId('a-difficulty').value,practice});clearVisuals();game.start();byId('a-overlay').hidden=true;byId('a-difficulty').disabled=true;byId('a-pause').disabled=false;byId('a-pause').textContent='Pause';arena.focus({preventScroll:true});panel.scrollIntoView({block:"start"});last=performance.now();hud();beep(440,.1);}
+  function start(practice=[]){byId('a-home').hidden=true;game=new ArcadeEngine({difficulty:byId('a-difficulty').value,practice});clearVisuals();game.start();byId('a-overlay').hidden=true;byId('a-difficulty').disabled=true;byId('a-pause').disabled=false;byId('a-pause').textContent='Pause';arena.focus({preventScroll:true});panel.scrollIntoView({block:"start"});last=performance.now();hud();beep(440,.1);}
   function setOverlay({kicker,title,copy,button}){byId('a-kicker').textContent=kicker;byId('a-title').textContent=title;byId('a-copy').textContent=copy;byId('a-start').textContent=button;byId('a-overlay').hidden=false;byId('a-brief').hidden=true;}
-  function pause(){if(game.status!=='playing')return;game.pause();setOverlay({kicker:'TAKE A BREATH',title:'Your orbit can wait.',copy:'Your run is paused. Resume whenever you’re ready.',button:'Resume game ↗'});byId('a-summary').hidden=true;byId('a-practice').hidden=true;byId('a-restart').hidden=false;byId('a-pause').textContent='Resume';if(active)byId('a-start').focus({preventScroll:true});}
+  function pause(){if(game.status!=='playing')return;byId('a-home').hidden=true;game.pause();setOverlay({kicker:'TAKE A BREATH',title:'Your orbit can wait.',copy:'Your run is paused. Resume whenever you’re ready.',button:'Resume game ↗'});byId('a-summary').hidden=true;byId('a-practice').hidden=true;byId('a-restart').hidden=false;byId('a-pause').textContent='Resume';if(active)byId('a-start').focus({preventScroll:true});}
   function resume(){game.resume();byId('a-overlay').hidden=true;byId('a-pause').textContent='Pause';last=performance.now();arena.focus();}
-  function finish(){hud();renderLabels();
+  function finish(){hud();renderLabels();byId('a-home').hidden=false;
     const previous=readBest(),record=!game.practice.length&&game.score>previous;
     if(record){try{localStorage.setItem(bestKey(),String(game.score));}catch{}}
     setOverlay({kicker:game.practice.length?'PRACTICE COMPLETE':record?'NEW PERSONAL BEST':'RUN COMPLETE',title:record?'A new high orbit.':'Every run builds rhythm.',copy:game.missed.size?'Words to revisit: '+[...game.missed].slice(0,6).join(', ')+'.':'Great focus. Launch again and see how far you can go.',button:'Play again ↗'});
