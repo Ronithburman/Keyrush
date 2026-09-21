@@ -1,0 +1,6 @@
+{
+  "name": "keyrush", "private": true,
+  "scripts": {"build":"node scripts/build.mjs","dev":"node scripts/dev.mjs","test":"node --test *.test.cjs *.test.mjs","db:generate":"drizzle-kit generate"},
+  "devDependencies": {"drizzle-kit":"0.31.10","drizzle-orm":"0.45.2"}
+}
+

@@ -25,20 +25,20 @@
   $('sprint-panel').before(panel);
   const tab=document.createElement('button');tab.id='learn-tab';tab.role='tab';tab.textContent='01 / Learn';tab.setAttribute('aria-controls','learn-panel');tab.setAttribute('aria-selected','false');tab.tabIndex=-1;
   const tabs=document.querySelector('.mode-tabs');tabs.prepend(tab);$('sprint-tab').textContent='02 / Sprint';$('arcade-tab').textContent='03 / Arcade';
-  const modes=['learn','sprint','arcade'];
+  const modes=['learn','sprint','arcade','race'];
   function changeMode(mode,focusTab=false){
     if(!modes.includes(mode))mode='learn';
     currentMode=mode;
     for(const name of modes){$(name+'-panel').hidden=name!==mode;$(name+'-tab').setAttribute('aria-selected',String(name===mode));$(name+'-tab').tabIndex=name===mode?0:-1;}
-    const copy={learn:['01','GUIDED PRACTICE','Find your keys. Build your confidence.','Accuracy first. Speed will follow.'],sprint:['02','TIME ATTACK','Just you, the keys, and the clock.','restart your sprint'],arcade:['03','ARCADE SURVIVAL','Just you, the keys, and a sky full of words.','pause your orbit']}[mode];
+    const copy={learn:['01','GUIDED PRACTICE','Find your keys. Build your confidence.','Accuracy first. Speed will follow.'],sprint:['02','TIME ATTACK','Just you, the keys, and the clock.','restart your sprint'],race:['04','LIVE RACING','Find your rhythm. Meet your rivals.','leave your race'],arcade:['03','ARCADE SURVIVAL','Just you, the keys, and a sky full of words.','pause your orbit']}[mode];
     document.querySelector('.mode-label').innerHTML='<span>'+copy[0]+'</span> / '+copy[1];document.querySelector('.intro p').textContent=copy[2];
-    document.querySelector('.below>div:first-child').innerHTML=mode==='learn'?'Practice at your own pace.':'<span class="key">esc</span> '+copy[3];
+    document.querySelector('.below>div:first-child').innerHTML=mode==='learn'?'Practice at your own pace.':mode==='race'?'Backspace corrects a mistake.':'<span class="key">esc</span> '+copy[3];
     document.dispatchEvent(new CustomEvent('keyrush:mode',{detail:mode}));
     try{history.replaceState(null,'','#'+mode);}catch{}
     if(focusTab)$(mode+'-tab').focus();
   }
   modes.forEach(mode=>$(mode+'-tab').onclick=()=>changeMode(mode));
-  tabs.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();let i=modes.indexOf(currentMode);i=e.key==='Home'?0:e.key==='End'?2:(i+(e.key==='ArrowRight'?1:2))%3;changeMode(modes[i],true);});
+  tabs.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();let i=modes.indexOf(currentMode);i=e.key==='Home'?0:e.key==='End'?modes.length-1:(i+(e.key==='ArrowRight'?1:modes.length-1))%modes.length;changeMode(modes[i],true);});
   panel.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>changeMode(button.dataset.mode,true));
   window.addEventListener('hashchange',()=>changeMode(location.hash.slice(1)));
   function save(){try{localStorage.setItem(storageKey,JSON.stringify(progress));storageAvailable=true;}catch{storageAvailable=false;}$('l-storage').textContent=storageAvailable?'Progress saved in this browser. No account needed.':'Progress is available for this visit only. Browser storage is unavailable.';}
