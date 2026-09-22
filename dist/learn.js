@@ -25,14 +25,14 @@
   $('sprint-panel').before(panel);
   const tab=document.createElement('button');tab.id='learn-tab';tab.role='tab';tab.textContent='01 / Learn';tab.setAttribute('aria-controls','learn-panel');tab.setAttribute('aria-selected','false');tab.tabIndex=-1;
   const tabs=document.querySelector('.mode-tabs');tabs.prepend(tab);$('sprint-tab').textContent='02 / Sprint';$('arcade-tab').textContent='03 / Arcade';
-  const modes=['learn','sprint','arcade','race'];
+  const modes=['learn','sprint','arcade','race','progress'];
   function changeMode(mode,focusTab=false){
     if(!modes.includes(mode))mode='learn';
     currentMode=mode;
     for(const name of modes){$(name+'-panel').hidden=name!==mode;$(name+'-tab').setAttribute('aria-selected',String(name===mode));$(name+'-tab').tabIndex=name===mode?0:-1;}
-    const copy={learn:['01','GUIDED PRACTICE','Find your keys. Build your confidence.','Accuracy first. Speed will follow.'],sprint:['02','TIME ATTACK','Just you, the keys, and the clock.','restart your sprint'],race:['04','LIVE RACING','Find your rhythm. Meet your rivals.','leave your race'],arcade:['03','ARCADE SURVIVAL','Just you, the keys, and a sky full of words.','pause your orbit']}[mode];
+    const copy={progress:['05','PERSONAL PROGRESS','See how far your practice takes you.',''],learn:['01','GUIDED PRACTICE','Find your keys. Build your confidence.','Accuracy first. Speed will follow.'],sprint:['02','TIME ATTACK','Just you, the keys, and the clock.','restart your sprint'],race:['04','LIVE RACING','Find your rhythm. Meet your rivals.','leave your race'],arcade:['03','ARCADE SURVIVAL','Just you, the keys, and a sky full of words.','pause your orbit']}[mode];
     document.querySelector('.mode-label').innerHTML='<span>'+copy[0]+'</span> / '+copy[1];document.querySelector('.intro p').textContent=copy[2];
-    document.querySelector('.below>div:first-child').innerHTML=mode==='learn'?'Practice at your own pace.':mode==='race'?'Backspace corrects a mistake.':'<span class="key">esc</span> '+copy[3];
+    document.querySelector('.below>div:first-child').innerHTML=mode==='progress'?'Every completed session counts.':mode==='learn'?'Practice at your own pace.':mode==='race'?'Backspace corrects a mistake.':'<span class="key">esc</span> '+copy[3];
     document.dispatchEvent(new CustomEvent('keyrush:mode',{detail:mode}));
     try{history.replaceState(null,'','#'+mode);}catch{}
     if(focusTab)$(mode+'-tab').focus();
@@ -78,7 +78,7 @@
   }
   function start(){freshRound();running=true;$('l-result').hidden=true;$('l-start').textContent='Restart round';$('l-input').disabled=false;$('l-input').value='';$('l-surface').classList.add('running');$('l-feedback').classList.remove('mistake');$('l-feedback').textContent=lesson.kind==='single'?'Type each highlighted key. No spaces in this round.':'Type each group, then press Space at the ␣ mark.';$('l-input').focus({preventScroll:true});panel.querySelector('.lesson-heading').scrollIntoView({block:'start'});}
   function finish(){
-    running=false;$('l-input').disabled=true;$('l-surface').classList.remove('running');const record=complete(progress,lesson,round);save();renderPath();
+    running=false;$('l-input').disabled=true;$('l-surface').classList.remove('running');const record=complete(progress,lesson,round);save();renderPath();KeyRushProgress.record({mode:'learn',label:lesson.title,accuracy:round.accuracy});
     $('l-mastery').textContent=record.passes+' / 2 qualifying rounds';$('l-result').hidden=false;
     $('l-result-title').textContent=record.passes>=2?'Lesson mastered. Nicely done.':round.accuracy>=95?'One strong round. Keep going.':'Every careful keystroke counts.';
     const weak=Object.entries(round.errors).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([key])=>key===' '?'Space':key.toUpperCase());

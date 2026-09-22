@@ -42,6 +42,8 @@
  }
  function accept(data){
   previousState=state?.state||'';state=data;receivedAt=performance.now();lastSuccess=receivedAt;
+  const result=data.racers?.find(r=>r.id===data.self);
+  if(data.room&&!data.left&&result&&!result.left&&(result.finished||data.state==='finished'))KeyRushProgress.record({id:'race-'+data.room+'-'+data.self,mode:'race',label:result.finished?'Finished race':'Time limit',wpm:result.wpm,accuracy:result.accuracy,seconds:result.time!==null?result.time/1000:120});
   if(data.passage){local=apply({position:data.position,attempts:data.attempts,mistake:data.mistake},(pending?.chars||'')+buffer,data.passage);}
   render();
   if(selected&&data.state==='racing'&&previousState!=='racing'&&!data.left){$('r-track').focus({preventScroll:true});document.querySelector('.race-statusbar').scrollIntoView({block:'start'});}

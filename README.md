@@ -2,6 +2,8 @@
 
 Source files for Learn, Sprint, Arcade and Race live in `dist/`. Race adds a Worker backend in `worker/` and a shared D1 database. Generated output is in `dist/server/` and `dist/.openai/`; do not edit those directories.
 
+The Progress tab (`#progress`) saves up to 500 completed sessions in this browser, with the latest 20 shown in history. Sprint charts compare the latest 20 results of the selected duration. Existing lesson mastery and Arcade bests are read from their original storage keys; past sessions cannot be reconstructed. Progress is not synced across devices. When storage is unavailable, new results stay in memory for the current visit. Race results use the server's statistics and a room/player key to avoid duplicate entries from polling; abandoned races are excluded. Arcade practice runs appear in history but do not count toward personal bests.
+
 ## Local development
 
 1. `npm ci`

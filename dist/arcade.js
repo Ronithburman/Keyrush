@@ -34,6 +34,7 @@
   function pause(){if(game.status!=='playing')return;byId('a-home').hidden=true;game.pause();setOverlay({kicker:'TAKE A BREATH',title:'Your orbit can wait.',copy:'Your run is paused. Resume whenever you’re ready.',button:'Resume game ↗'});byId('a-summary').hidden=true;byId('a-practice').hidden=true;byId('a-restart').hidden=false;byId('a-pause').textContent='Resume';if(active)byId('a-start').focus({preventScroll:true});}
   function resume(){game.resume();byId('a-overlay').hidden=true;byId('a-pause').textContent='Pause';last=performance.now();arena.focus();}
   function finish(){hud();renderLabels();byId('a-home').hidden=false;
+    KeyRushProgress.record({mode:'arcade',label:game.practice.length?game.difficulty+' practice':game.difficulty,wpm:game.wpm,accuracy:game.accuracy,seconds:game.elapsed,score:game.score});
     const previous=readBest(),record=!game.practice.length&&game.score>previous;
     if(record){try{localStorage.setItem(bestKey(),String(game.score));}catch{}}
     setOverlay({kicker:game.practice.length?'PRACTICE COMPLETE':record?'NEW PERSONAL BEST':'RUN COMPLETE',title:record?'A new high orbit.':'Every run builds rhythm.',copy:game.missed.size?'Words to revisit: '+[...game.missed].slice(0,6).join(', ')+'.':'Great focus. Launch again and see how far you can go.',button:'Play again ↗'});
