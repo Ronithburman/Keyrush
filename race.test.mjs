@@ -2,8 +2,56 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {database} from './scripts/local-db.mjs';
 import {raceApi,applyKeys,raceState} from './worker/race.mjs';
+import {passages,selectPassage} from './worker/race-passages.mjs';
 const call=async(db,action,body={},session=null)=>{const response=await raceApi(new Request('https://keyrush.test/api/race/'+action,{method:'POST',headers:{'content-type':'application/json',...(session?{authorization:'Bearer '+session.id+':'+session.token}:{})},body:JSON.stringify(body)}),{DB:db});return {status:response.status,...await response.json()};};
 const guest=(db,name)=>call(db,'session',{name});
+
+test('40 distinct keyboard-safe passages with comparable length and repeat-free selection',()=>{
+ assert.equal(passages.length,40);assert.equal(new Set(passages).size,40);
+ for(const passage of passages){
+  assert.match(passage,/^[\x20-\x7E]+$/);
+  assert.ok(passage.split(' ').length>=40&&passage.split(' ').length<=65);
+  const selected=new Set();
+  for(let i=0;i<39;i++)selected.add(selectPassage(passage,()=> (i+0.5)/39));
+  assert.equal(selected.size,39);assert.equal(selected.has(passage),false);
+ }
+});
+
+test('rematches change paragraphs for both racers and reconnects preserve progress',async()=>{
+ const db=database();try{
+  const a=await guest(db,'A'),b=await guest(db,'B');let previous=null;
+  for(let round=0;round<6;round++){
+   const joined=await call(db,'join',{},a),other=await call(db,'join',{},b);
+   assert.equal(joined.status,200);assert.equal(other.room,joined.room);
+   await db.prepare('UPDATE race_rooms SET start=? WHERE id=?').bind(Date.now()-3000,joined.room).run();
+   const initial=await call(db,'tick',{},a);
+   assert.notEqual(initial.passage,previous);
+   assert.equal((await call(db,'tick',{},b)).passage,initial.passage);
+   await call(db,'tick',{sequence:1,chars:initial.passage.slice(0,4)},a);
+   const reconnect=await call(db,'join',{},a);
+   assert.equal(reconnect.room,joined.room);assert.equal(reconnect.passage,initial.passage);assert.equal(reconnect.position,4);
+   previous=initial.passage;
+   await db.prepare('UPDATE race_rooms SET start=? WHERE id=?').bind(Date.now()-120001,joined.room).run();
+  }
+ }finally{db.close();}
+});
+
+test('leaving retains paragraph history and matching skips incompatible waiting rooms',async()=>{
+ const db=database();try{
+  const a=await guest(db,'A'),b=await guest(db,'B'),c=await guest(db,'C');
+  const first=await call(db,'join',{},a);
+  const {passage}=await db.prepare('SELECT passage FROM race_rooms WHERE id=?').bind(first.room).first();
+  await call(db,'leave',{},a);
+  assert.equal((await db.prepare('SELECT last_passage FROM racers WHERE id=?').bind(a.id).first()).last_passage,passage);
+  const waiting=await call(db,'join',{},b);
+  await db.prepare('UPDATE race_rooms SET passage=? WHERE id=?').bind(passage,waiting.room).run();
+  const next=await call(db,'join',{},a);
+  assert.notEqual(next.room,waiting.room);
+  assert.notEqual((await db.prepare('SELECT passage FROM race_rooms WHERE id=?').bind(next.room).first()).passage,passage);
+  // A guest with no history can still join the older waiting room.
+  assert.equal((await call(db,'join',{},c)).room,waiting.room);
+ }finally{db.close();}
+});
 test('real shared rooms, duplicate join, four-player capacity and passage release',async()=>{
  const db=database();try{const players=[];for(let i=0;i<5;i++)players.push(await guest(db,'Guest '+i));
  const first=await call(db,'join',{},players[0]);assert.equal(first.state,'waiting');assert.equal(first.passage,null);

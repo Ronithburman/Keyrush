@@ -1,6 +1,6 @@
 import {sqliteTable,text,integer,index} from 'drizzle-orm/sqlite-core';
 export const racers=sqliteTable('racers',{
- id:text('id').primaryKey(),secret:text('secret').notNull(),name:text('name').notNull(),speed:integer('speed'),room:text('room'),seen:integer('seen').notNull(),joined:integer('joined').notNull(),lastRequest:integer('last_request').notNull().default(0)
+ id:text('id').primaryKey(),secret:text('secret').notNull(),name:text('name').notNull(),speed:integer('speed'),room:text('room'),lastPassage:text('last_passage'),seen:integer('seen').notNull(),joined:integer('joined').notNull(),lastRequest:integer('last_request').notNull().default(0)
 },t=>[index('racers_room').on(t.room)]);
 export const rooms=sqliteTable('race_rooms',{
  id:text('id').primaryKey(),created:integer('created').notNull(),start:integer('start'),passage:text('passage').notNull()

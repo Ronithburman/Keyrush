@@ -1,6 +1,23 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {lessons,generate,Round,cleanProgress,complete}=require('./dist/learn-engine.js');
+test('three rows have eight lessons each and every introduced key has finger guidance',()=>{
+ const {fingers}=require('./dist/learn-engine.js');
+ assert.equal(lessons.length,24);assert.equal(new Set(lessons.map(l=>l.id)).size,24);
+ for(const section of ['Home Row','Upper Row','Lower Row'])assert.equal(lessons.filter(l=>l.section===section).length,8);
+ for(const lesson of lessons)for(const key of lesson.keys)assert.ok(fingers[key],key);
+ assert.equal(fingers[','],'Right middle finger');assert.equal(fingers['.'],'Right ring finger');
+ assert.ok([... 'abcdefghijklmnopqrstuvwxyz,.'].every(key=>lessons.some(l=>l.keys.includes(key))));
+});
+test('existing mastery is preserved and new lessons resume with their weak keys',()=>{
+ const old=cleanProgress({last:'words',hints:false,records:{anchors:{rounds:4,passes:2,best:100}},weak:{f:3}});
+ assert.equal(old.last,'words');assert.equal(old.records.anchors.passes,2);assert.equal(old.hints,false);
+ assert.equal(old.records['lower-words'],undefined);
+ const lesson=lessons.find(l=>l.id==='lower-middle'),round=new Round('c,');
+ round.type('x');round.type('c');round.type('x');round.type(',');complete(old,lesson,round);old.last=lesson.id;
+ const restored=cleanProgress(JSON.parse(JSON.stringify(old)));
+ assert.deepEqual(restored,old);assert.equal(restored.weak[','],1);assert.equal(restored.weak.c,1);
+});
 test('every course prompt uses only introduced keys and required spaces',()=>{
   for(const lesson of lessons){
     const prompt=generate(lesson,{},()=>.4);

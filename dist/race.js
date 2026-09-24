@@ -1,7 +1,7 @@
 (() => {
  const $=id=>document.getElementById(id),apply=KeyRushRaceTyping.apply;
  const panel=document.createElement('section');panel.id='race-panel';panel.className='game race';panel.hidden=true;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','race-tab');
- panel.innerHTML=`<div class="race-header"><div><span class="eyebrow">LIVE / MULTIPLAYER</span><h2>Find your pace. Race together.</h2></div><span class="race-badge">2–4 racers</span></div>
+ panel.innerHTML=`<div class="race-header"><div><span class="eyebrow">LIVE / MULTIPLAYER</span><h2>Find your pace. Race together.</h2></div><div class="race-header-tools"><span class="race-badge">2–4 racers</span><button class="learn-secondary" id="r-sound" type="button" aria-label="Race sound effects" aria-pressed="true">Sound on</button></div></div>
  <div class="race-entry" id="r-entry"><div class="race-garage"><div><span class="eyebrow">YOUR RIDE / LIME GT</span><p>Meet your rivals.<br>Own your lane.</p><span class="garage-caption">Accuracy is your accelerator.</span></div><img src="/race-car.png" alt="Lime-green racing car" width="240" height="120"></div><label for="r-name">Your racing name</label><div class="race-join"><input id="r-name" maxlength="18" autocomplete="nickname" placeholder="Choose a nickname"><button class="learn-primary" id="r-join">Find a race ↗</button></div><p class="race-note">Join as a guest · Up to 2 minutes · No signup</p></div>
  <div id="r-match" hidden><div class="race-statusbar"><div><strong id="r-state">Finding racers…</strong><span id="r-detail"></span></div><button class="learn-secondary" id="r-leave">Leave race</button></div><div class="circuit-labels" aria-hidden="true"><span>START GRID</span><span>NIGHT CIRCUIT / 01</span><span>FINISH</span></div><div class="race-lanes" id="r-lanes" role="region" aria-label="Live race track"></div>
  <div class="race-countdown" id="r-countdown" hidden>3</div>
@@ -21,10 +21,16 @@
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),5000);
   try{const response=await fetch('/api/race/'+action,{method:'POST',headers:{'content-type':'application/json',...(session?{authorization:'Bearer '+session.id+':'+session.token}:{})},body:JSON.stringify(body),signal:controller.signal});const data=await response.json();if(!response.ok)throw Object.assign(new Error(data.error||'Connection interrupted.'),{status:response.status});return data;}finally{clearTimeout(timeout);}
  }
+ const audio=KeyRushRaceAudio.create(),throttle=KeyRushRaceAudio.createThrottle();
+ function soundButton(){$('r-sound').textContent=audio.enabled?'Sound on':'Sound off';$('r-sound').setAttribute('aria-pressed',String(audio.enabled));}
+ soundButton();$('r-sound').onclick=()=>{audio.setEnabled(!audio.enabled);soundButton();};
+ function updateAudio(){audio.update(state,now(),selected&&!document.hidden&&!leaving&&performance.now()-lastSuccess<3500,throttle.speed(performance.now()));}
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)audio.stop();else updateAudio();});
+ window.addEventListener('pagehide',()=>audio.stop());
  const now=()=>state?state.serverNow+performance.now()-receivedAt:Date.now();
- function resetNetwork(){buffer='';pending=null;local={position:0,attempts:0,mistake:0};renderedPassage='';warm=false;}
+ function resetNetwork(){throttle.reset();buffer='';pending=null;local={position:0,attempts:0,mistake:0};renderedPassage='';warm=false;}
  async function join(){
-  if(joining||busy||leaving)return;joining=true;$('r-join').disabled=true;$('r-again').disabled=true;note('Finding your race…');
+  if(joining||busy||leaving)return;void audio.unlock();joining=true;$('r-join').disabled=true;$('r-again').disabled=true;note('Finding your race…');
   try{if(!session){session=await api('session',{name:$('r-name').value});try{sessionStorage.setItem('keyrush-race-session',JSON.stringify(session));}catch{}}
    resetNetwork();const data=await api('join',{name:$('r-name').value});try{localStorage.setItem('keyrush-race-name',$('r-name').value);}catch{}accept(data);schedule(700);
   }catch(error){if(error.status===401){session=null;try{sessionStorage.removeItem('keyrush-race-session');}catch{}}note(error.message||'Unable to connect. Please try again.');}
@@ -45,7 +51,7 @@
   const result=data.racers?.find(r=>r.id===data.self);
   if(data.room&&!data.left&&result&&!result.left&&(result.finished||data.state==='finished'))KeyRushProgress.record({id:'race-'+data.room+'-'+data.self,mode:'race',label:result.finished?'Finished race':'Time limit',wpm:result.wpm,accuracy:result.accuracy,seconds:result.time!==null?result.time/1000:120});
   if(data.passage){local=apply({position:data.position,attempts:data.attempts,mistake:data.mistake},(pending?.chars||'')+buffer,data.passage);}
-  render();
+  render();updateAudio();
   if(selected&&data.state==='racing'&&previousState!=='racing'&&!data.left){$('r-track').focus({preventScroll:true});document.querySelector('.race-statusbar').scrollIntoView({block:'start'});}
  }
  function render(){
@@ -73,7 +79,7 @@
   const self=state.racers.find(r=>r.id===state.self);
   $('r-wpm').textContent=self?.finished?self.wpm:Math.round(local.position/5/(Math.max(1000,now()-state.start)/60000));
  }
- async function leave(){if(leaving)return;leaving=true;clearTimeout(pollTimer);$('r-leave').disabled=true;
+ async function leave(){if(leaving)return;leaving=true;audio.stop();clearTimeout(pollTimer);$('r-leave').disabled=true;
   // Let any in-flight typing update finish before releasing the room.
   while(busy||joining)await new Promise(resolve=>setTimeout(resolve,50));
   try{if(session)await api('leave');state=null;resetNetwork();render();note('Race left. Ready for another?');}
@@ -81,16 +87,16 @@
   finally{leaving=false;$('r-leave').disabled=false;}
  }
  $('r-track').addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
+  if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;void audio.unlock();
   if(e.key!=='Backspace'&&e.key.length!==1)return;e.preventDefault();
   if(e.repeat||!state?.passage||state.state!=='racing'||state.left||now()>=state.deadline||performance.now()-lastSuccess>3500||local.position>=state.length)return;
   if(buffer.length+(pending?.chars.length||0)>=75){note('Waiting for your connection to catch up…');return;}
-  const key=e.key==='Backspace'?'\b':e.key;buffer+=key;local=apply(local,key,state.passage);paint();if(local.position===state.length&&!busy)sync();
+  const key=e.key==='Backspace'?'\b':e.key,previousPosition=local.position;buffer+=key;local=apply(local,key,state.passage);if(local.position>previousPosition)throttle.record(performance.now());paint();updateAudio();if(local.position===state.length&&!busy)sync();
  });
  $('r-track').addEventListener('paste',e=>e.preventDefault());$('r-track').addEventListener('drop',e=>e.preventDefault());
  $('r-join').onclick=join;$('r-again').onclick=join;$('r-leave').onclick=leave;$('r-name').addEventListener('keydown',e=>{if(e.key==='Enter')join();});
  $('r-practice').onclick=()=>{warm=true;$('r-warmup').hidden=false;$('r-warm-input').focus();};
- document.addEventListener('keyrush:mode',e=>{const was=selected;selected=e.detail==='race';if(was&&!selected&&state&&state.state!=='finished')leave();});
- setInterval(()=>{if(!state)return;KeyRushRaceVisuals.lights(state,now());if(state.state==='racing'){$('r-time').textContent=Math.max(0,Math.ceil((state.deadline-now())/1000))+'s';}if(state.state==='waiting'&&Date.now()-state.joined>15000)$('r-empty').hidden=false;},200);
+ document.addEventListener('keyrush:mode',e=>{const was=selected;selected=e.detail==='race';if(!selected)audio.stop();if(was&&!selected&&state&&state.state!=='finished')leave();});
+ setInterval(()=>{updateAudio();if(!state)return;KeyRushRaceVisuals.lights(state,now());if(state.state==='racing'){$('r-time').textContent=Math.max(0,Math.ceil((state.deadline-now())/1000))+'s';}if(state.state==='waiting'&&Date.now()-state.joined>15000)$('r-empty').hidden=false;},200);
  if(session){busy=true;api('tick').then(accept).catch(()=>{session=null;}).finally(()=>{busy=false;schedule();});}
 })();

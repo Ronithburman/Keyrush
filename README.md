@@ -17,6 +17,7 @@ The preview uses Node 24's SQLite API and applies generated migrations to `.loca
 
 - One public queue; 2–4 guests per room. Existing rooms are preferred by the guest's last verified race speed. New guests are unranked.
 - Eight seconds from the second join until start; joins close 3.5 seconds before the start. The passage is released after the server start time.
+- Race rooms draw from 40 paragraphs of similar length. Each guest session remembers its last assigned paragraph, including after leaving, and matchmaking avoids that paragraph for the next room. Everyone in a room still types the same text. A new guest session starts fresh; repeat avoidance may place returning guests in a separate waiting room.
 - Server-authoritative typing, correction, completion, 120-second limit and 15-second reconnect grace. Press Backspace after an incorrect character.
 - Clients send ordered, idempotent typing batches and receive room snapshots about every 700 ms plus network latency. This uses HTTP polling, not WebSockets. It is intended for a small initial audience; reassess database usage and a dedicated room coordinator before scaling.
 - Finishes received within 250 ms share a rank. This reduces small timing differences, but network latency still affects finish timing.

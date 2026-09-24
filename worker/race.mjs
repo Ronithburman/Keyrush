@@ -1,9 +1,5 @@
-const passages=[
- 'The morning light falls across the quiet road. You take a breath and find a steady rhythm. Every small step brings you closer to the finish. Keep your eyes ahead, let your hands relax, and enjoy the feeling of making progress one word at a time.',
- 'Beyond the city there is a narrow path beside the river. People walk there to hear the wind in the trees and watch the water move. A little time away from a busy day can bring fresh ideas and help you see familiar things in a new way.',
- 'A good race begins with focus rather than haste. Read the words ahead and keep a pace that feels natural. When a mistake appears, correct it and move on. The finish line will come closer with every careful word you type, even when the other racers seem far ahead.',
- 'We gathered around the table with a map and a notebook. Everyone had a different idea for the journey, but we agreed to begin by the sea. There would be new places to discover, stories to share, and plenty of time to choose which road to follow next.'
-];
+import {selectPassage} from './race-passages.mjs';
+
 export const RACE_MS=120000,GRACE_MS=15000;
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json','cache-control':'no-store'}});
 const statement=(db,sql,...args)=>db.prepare(sql).bind(...args);
@@ -68,11 +64,12 @@ export async function raceApi(request,env){
   await rate(db,'player:'+player.id,now,150,60000);
   if(action==='join'){
    if(player.room){const current=await snapshot(db,player,now);if(current.state!=='finished'&&current.state!=='idle'&&!current.left)return json(current);}
-   const roomId=crypto.randomUUID(),name=nickname(body.name),passage=passages[Math.floor(Math.random()*passages.length)];
+   const roomId=crypto.randomUUID(),name=nickname(body.name),passage=selectPassage(player.last_passage);
    // D1 batches are transactional: selection and slot insertion cannot overfill a room.
    await db.batch([
-    statement(db,`UPDATE racers SET name=?,joined=?,seen=?,room=COALESCE((SELECT r.id FROM race_rooms r WHERE (r.start IS NULL OR r.start>?) AND EXISTS(SELECT 1 FROM race_entries live WHERE live.room=r.id AND live.left_at IS NULL AND live.updated>?) AND (SELECT COUNT(*) FROM race_entries e WHERE e.room=r.id  ) BETWEEN 1 AND 3 AND NOT EXISTS(SELECT 1 FROM race_entries mine WHERE mine.room=r.id AND mine.racer=?) ORDER BY ABS(COALESCE((SELECT AVG(p.speed) FROM racers p WHERE p.room=r.id),?)-?),r.created LIMIT 1),?) WHERE id=? AND room IS ?`,name,now,now,now+3500,now-GRACE_MS,player.id,player.speed||40,player.speed||40,roomId,player.id,player.room),
+    statement(db,`UPDATE racers SET name=?,joined=?,seen=?,room=COALESCE((SELECT r.id FROM race_rooms r WHERE (r.start IS NULL OR r.start>?) AND (? IS NULL OR r.passage<>?) AND EXISTS(SELECT 1 FROM race_entries live WHERE live.room=r.id AND live.left_at IS NULL AND live.updated>?) AND (SELECT COUNT(*) FROM race_entries e WHERE e.room=r.id  ) BETWEEN 1 AND 3 AND NOT EXISTS(SELECT 1 FROM race_entries mine WHERE mine.room=r.id AND mine.racer=?) ORDER BY ABS(COALESCE((SELECT AVG(p.speed) FROM racers p WHERE p.room=r.id),?)-?),r.created LIMIT 1),?) WHERE id=? AND room IS ?`,name,now,now,now+3500,player.last_passage,player.last_passage,now-GRACE_MS,player.id,player.speed||40,player.speed||40,roomId,player.id,player.room),
     statement(db,'INSERT OR IGNORE INTO race_rooms(id,created,passage) SELECT room,?,? FROM racers WHERE id=?',now,passage,player.id),
+    statement(db,'UPDATE racers SET last_passage=(SELECT passage FROM race_rooms WHERE id=racers.room) WHERE id=?',player.id),
     statement(db,`INSERT OR IGNORE INTO race_entries(id,room,racer,name,updated) SELECT room||':'||id,room,id,name,? FROM racers WHERE id=?`,now,player.id),
     statement(db,`UPDATE race_rooms SET start=? WHERE id=(SELECT room FROM racers WHERE id=?) AND start IS NULL AND (SELECT COUNT(*) FROM race_entries WHERE room=race_rooms.id AND left_at IS NULL AND updated>?)>=2`,now+8000,player.id,now-GRACE_MS)
    ]);

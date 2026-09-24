@@ -9,7 +9,7 @@
   const panel=document.createElement('section');
   panel.id='learn-panel';panel.className='game learn';panel.hidden=true;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','learn-tab');
   panel.innerHTML=`
-    <div class="learn-header"><div><span class="eyebrow">HOME ROW / GUIDED PRACTICE</span><h2>A little practice. Lasting progress.</h2></div><div class="course-count"><strong id="l-mastered">0 / 8</strong><span>lessons mastered</span></div></div>
+    <div class="learn-header"><div><span class="eyebrow">THREE ROWS / GUIDED PRACTICE</span><h2>A little practice. Lasting progress.</h2></div><div class="course-count"><strong id="l-mastered">0 / ${lessons.length}</strong><span>lessons mastered</span></div></div>
     <div class="learn-layout"><aside class="lesson-sidebar"><h3>Your learning path</h3><div id="l-lessons" class="lesson-list"></div><p>Go at your own pace. Every lesson is open.</p></aside>
     <div class="lesson-main"><div class="lesson-heading"><div><span class="eyebrow" id="l-number"></span><h3 id="l-title"></h3></div><label class="hint-toggle"><input type="checkbox" id="l-hints" checked> Finger hints</label></div>
     <p class="lesson-description" id="l-description"></p>
@@ -19,7 +19,7 @@
     <div class="practice-feedback" id="l-feedback" role="status" aria-live="polite">Start when your fingers are ready.</div>
     <div class="lesson-actions"><button class="learn-primary" id="l-start">Start lesson</button><button class="learn-secondary" id="l-next">Next lesson</button><span id="l-instruction">No timer. Aim for 95% accuracy in two rounds.</span></div>
     <div id="l-result" class="lesson-result" hidden><h4 id="l-result-title"></h4><p id="l-result-copy"></p><div class="result-links"><button class="learn-secondary" data-mode="sprint">Build speed in Sprint ↗</button><button class="learn-secondary" data-mode="arcade">Take a break in Arcade ↗</button></div></div>
-    <div class="finger-guide" id="l-guide"><div class="finger-cue"><span class="next-key" id="l-key">F</span><div><strong id="l-finger">Left index finger</strong><span>Return to the home row after each key.</span></div></div><div class="keyboard" id="l-keyboard" role="img" aria-label="QWERTY keyboard. Home row: A S D F G H J K L semicolon. F and J have raised bumps."></div><div class="finger-legend"><div><strong>LEFT HAND</strong><span>A · little &nbsp; S · ring &nbsp; D · middle &nbsp; F / G · index</span></div><div><strong>RIGHT HAND</strong><span>J / H · index &nbsp; K · middle &nbsp; L · ring &nbsp; ; · little</span></div></div><p class="placement-tip">Find the bumps on <b>F</b> and <b>J</b> without looking. Rest your other fingers on the home row and your thumbs over Space.</p></div>
+    <div class="finger-guide" id="l-guide"><div class="finger-cue"><span class="next-key" id="l-key">F</span><div><strong id="l-finger">Left index finger</strong><span>Return to the home row after each key.</span></div></div><div class="keyboard" id="l-keyboard" role="img" aria-label="QWERTY keyboard with upper, home, and lower rows, comma and period. Home row: A S D F G H J K L semicolon. F and J have raised bumps."></div><div class="finger-legend"><div><strong>LEFT HAND</strong><span>Q / A / Z · little · W / S / X · ring · E / D / C · middle · R / T / F / G / V / B · index</span></div><div><strong>RIGHT HAND</strong><span>Y / U / H / J / N / M · index · I / K / comma · middle · O / L / period · ring · P / ; · little</span></div></div><p class="placement-tip">Find the bumps on <b>F</b> and <b>J</b> without looking. Rest your other fingers on the home row and your thumbs over Space.</p></div>
     <p class="learn-storage" id="l-storage"></p><p class="learn-mobile">For finger-placement practice, use a physical QWERTY keyboard.</p>
     </div></div>`;
   $('sprint-panel').before(panel);
@@ -42,24 +42,37 @@
   panel.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>changeMode(button.dataset.mode,true));
   window.addEventListener('hashchange',()=>changeMode(location.hash.slice(1)));
   function save(){try{localStorage.setItem(storageKey,JSON.stringify(progress));storageAvailable=true;}catch{storageAvailable=false;}$('l-storage').textContent=storageAvailable?'Progress saved in this browser. No account needed.':'Progress is available for this visit only. Browser storage is unavailable.';}
-  function renderPath(){
+  const expandedSections=new Set([lesson.section]);
+  function renderPath(expandSection){
+    for(const group of $('l-lessons').querySelectorAll('details')){
+      if(group.open)expandedSections.add(group.dataset.section);else expandedSections.delete(group.dataset.section);
+    }
+    if(expandSection)expandedSections.add(expandSection);
     $('l-lessons').replaceChildren();
+    let section,groupLessons;
     lessons.forEach((item,index)=>{
+      if(item.section!==section){
+        section=item.section;
+        const group=document.createElement('details');group.className='lesson-group';group.dataset.section=section;group.open=expandedSections.has(section);
+        const heading=document.createElement('summary');heading.className='lesson-section';heading.textContent=section;
+        groupLessons=document.createElement('div');groupLessons.className='lesson-group-items';
+        group.append(heading,groupLessons);$('l-lessons').append(group);
+      }
       const record=progress.records[item.id],mastered=record?.passes>=2;
       const button=document.createElement('button');button.className='lesson-item';button.setAttribute('aria-current',String(item.id===lesson.id));
       const number=document.createElement('span');number.className='lesson-index';number.textContent=mastered?'✓':String(index+1).padStart(2,'0');
-      const info=document.createElement('span'),title=document.createElement('strong'),status=document.createElement('small');title.textContent=item.title;status.textContent=mastered?'Mastered':record?.passes===1?'1 of 2 rounds at 95%':record?.rounds?'Keep practicing':index<5?'Single keys':item.kind==='words'?'Real words':item.kind==='pairs'?'Two-letter groups':'Three-letter groups';info.append(title,status);button.append(number,info);button.onclick=()=>selectLesson(item);$('l-lessons').append(button);
+      const info=document.createElement('span'),title=document.createElement('strong'),status=document.createElement('small');title.textContent=item.title;status.textContent=mastered?'Mastered':record?.passes===1?'1 of 2 rounds at 95%':record?.rounds?'Keep practicing':item.kind==='single'?'Single keys':item.kind==='words'?'Real words':item.kind==='pairs'?'Two-letter groups':'Three-letter groups';info.append(title,status);button.append(number,info);button.onclick=()=>selectLesson(item);groupLessons.append(button);
     });
     $('l-mastered').textContent=lessons.filter(l=>progress.records[l.id]?.passes>=2).length+' / '+lessons.length;
   }
   const keyNodes=new Map();
-  for(const row of ['qwertyuiop','asdfghjkl;','zxcvbnm',' ']){const el=document.createElement('div');el.className='keyboard-row';for(const key of row){const node=document.createElement('span');node.className='keyboard-key'+(key===' '?' space-key':'')+('fj'.includes(key)?' anchor-key':'');node.textContent=key===' '?'space':key.toUpperCase();node.dataset.home=String(key in fingers);el.append(node);keyNodes.set(key,node);}$('l-keyboard').append(el);}
+  for(const row of ['qwertyuiop','asdfghjkl;','zxcvbnm,.',' ']){const el=document.createElement('div');el.className='keyboard-row';for(const key of row){const node=document.createElement('span');node.className='keyboard-key'+(key===' '?' space-key':'')+('fj'.includes(key)?' anchor-key':'');node.textContent=key===' '?'space':key.toUpperCase();node.dataset.home=String('asdfghjkl;'.includes(key));el.append(node);keyNodes.set(key,node);}$('l-keyboard').append(el);}
   function updateGuide(){
     const key=round?.next||lesson.keys[0];
     $('l-key').textContent=key===' '?'␣':key.toUpperCase();$('l-finger').textContent=fingers[key]||'';
     for(const [char,node] of keyNodes){node.classList.toggle('learned',lesson.keys.includes(char));node.classList.toggle('next',char===key);}
     $('l-guide').hidden=!progress.hints;
-    $('l-input').setAttribute('aria-label','Practice typing. Next key: '+(key===' '?'Space':key===';'?'semicolon':key.toUpperCase())+(progress.hints?'. '+fingers[key]:''));
+    $('l-input').setAttribute('aria-label','Practice typing. Next key: '+(key===' '?'Space':key===';'?'semicolon':key===','?'comma':key==='.'?'period':key.toUpperCase())+(progress.hints?'. '+fingers[key]:''));
   }
   function paint(){
     const frag=document.createDocumentFragment();
@@ -71,8 +84,8 @@
   }
   function freshRound(){round=new Round(generate(lesson,progress.weak));paint();}
   function selectLesson(item){
-    lesson=item;running=false;progress.last=item.id;save();renderPath();
-    $('l-number').textContent='LESSON '+String(lessons.indexOf(item)+1).padStart(2,'0')+' / 08';$('l-title').textContent=item.title;$('l-description').textContent=item.description;
+    lesson=item;running=false;progress.last=item.id;save();renderPath(item.section);
+    $('l-number').textContent='LESSON '+String(lessons.indexOf(item)+1).padStart(2,'0')+' / '+lessons.length;$('l-title').textContent=item.title;$('l-description').textContent=item.description;
     $('l-mastery').textContent=(progress.records[item.id]?.passes||0)+' / 2 qualifying rounds';$('l-input').disabled=true;$('l-surface').classList.remove('running');$('l-start').textContent='Start lesson';$('l-result').hidden=true;$('l-next').disabled=lessons.indexOf(item)===lessons.length-1;
     $('l-feedback').textContent='Start when your fingers are ready.';$('l-feedback').classList.remove('mistake');freshRound();
   }
