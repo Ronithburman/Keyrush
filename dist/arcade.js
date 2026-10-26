@@ -1,7 +1,7 @@
 (() => {
   const byId=id=>document.getElementById(id);
   const sprint=document.querySelector('.game');sprint.id='sprint-panel';sprint.setAttribute('role','tabpanel');sprint.setAttribute('aria-labelledby','sprint-tab');
-  const tabs=document.createElement('div');tabs.className='mode-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Typing mode');
+  const tabs=document.createElement('div');tabs.className='mode-tabs';tabs.id='typing-modes';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Typing mode');
   tabs.innerHTML='<button id="sprint-tab" role="tab" aria-selected="true" aria-controls="sprint-panel">01 / Sprint</button><button id="arcade-tab" role="tab" aria-selected="false" aria-controls="arcade-panel" tabindex="-1">02 / Arcade</button>';
   sprint.before(tabs);
   const panel=document.createElement('section');panel.id='arcade-panel';panel.className='game';panel.hidden=true;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','arcade-tab');
@@ -16,11 +16,12 @@
     <p id="a-copy">Type the words. Clear the skies.<br>Every correct letter fires a shot. Finish a word to take down its ship.</p>
     <div class="arcade-brief" id="a-brief"><span>TYPE TO TARGET</span><span>CLEAR EACH WAVE</span><span>PROTECT YOUR SHIELDS</span></div>
     <div class="arcade-summary" id="a-summary" hidden></div><button class="arcade-primary" id="a-start">Launch game ↗</button><button class="arcade-secondary" id="a-practice" hidden>Practice missed words</button><button class="arcade-secondary" id="a-restart" hidden>Start a new run</button>
-    <a class="arcade-secondary arcade-home" id="a-home" href="./" hidden>Back to home</a><span class="arcade-best" id="a-best"></span><span class="arcade-mobile">Best played with a physical keyboard.</span></div></div>
+    <a class="arcade-secondary arcade-home" id="a-home" href="./" hidden>Back to home</a><span class="arcade-best" id="a-best"></span><span class="arcade-mobile">Use a physical keyboard for Arcade. For on-screen typing, <a href="#sprint">try Sprint</a>.</span></div></div>
     <div class="arcade-bottom"><span id="a-message" role="status" aria-live="polite">Ready for launch.</span><span id="a-help">Type a first letter to lock on · Esc pauses</span></div>`;
   sprint.after(panel);
   const canvas=byId('a-canvas'),ctx=canvas.getContext('2d'),arena=byId('arena');
   let game=new ArcadeEngine(),active=false,sound=false,audio=null,last=0,shots=[],particles=[],flash=0,missUntil=0;
+  const animation=KeyRushRendering.createFrameLoop({onFrame:frame});
   let reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const labels=new Map();const stars=Array.from({length:60},(_,i)=>({x:((i*137.5)%997)/997,y:((i*79)%479)/479,r:i%4===0?1.3:.7}));
   function bestKey(){return 'keyrush-orbit-v2-best-'+byId('a-difficulty').value;}
@@ -29,11 +30,11 @@
   function beep(freq,duration=.06){if(!sound)return;try{audio??=new (window.AudioContext||window.webkitAudioContext)();audio.resume();const o=audio.createOscillator(),gain=audio.createGain();o.type='sine';o.frequency.setValueAtTime(freq,audio.currentTime);gain.gain.setValueAtTime(.035,audio.currentTime);gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+duration);o.connect(gain);gain.connect(audio.destination);o.start();o.stop(audio.currentTime+duration);}catch{}}
   function hud(){byId('a-score').textContent=String(game.score).padStart(4,'0');byId('a-wave').textContent=String(Math.max(1,game.wave)).padStart(2,'0');byId('a-accuracy').textContent=game.accuracy+'%';byId('a-shields').textContent='●'.repeat(Math.max(0,game.shields))+'○'.repeat(game.maxShields-Math.max(0,game.shields));byId('a-shields').setAttribute('aria-label',game.shields+' shields');}
   function clearVisuals(){labels.forEach(el=>el.remove());labels.clear();shots=[];particles=[];flash=0;}
-  function start(practice=[]){byId('a-home').hidden=true;game=new ArcadeEngine({difficulty:byId('a-difficulty').value,practice});clearVisuals();game.start();byId('a-overlay').hidden=true;byId('a-difficulty').disabled=true;byId('a-pause').disabled=false;byId('a-pause').textContent='Pause';arena.focus({preventScroll:true});panel.scrollIntoView({block:"start"});last=performance.now();hud();beep(440,.1);}
+  function start(practice=[]){byId('a-home').hidden=true;game=new ArcadeEngine({difficulty:byId('a-difficulty').value,practice});clearVisuals();game.start();byId('a-overlay').hidden=true;byId('a-difficulty').disabled=true;byId('a-pause').disabled=false;byId('a-pause').textContent='Pause';arena.focus({preventScroll:true});panel.scrollIntoView({block:"start"});last=performance.now();hud();beep(440,.1);animation.start();}
   function setOverlay({kicker,title,copy,button}){byId('a-kicker').textContent=kicker;byId('a-title').textContent=title;byId('a-copy').textContent=copy;byId('a-start').textContent=button;byId('a-overlay').hidden=false;byId('a-brief').hidden=true;}
-  function pause(){if(game.status!=='playing')return;byId('a-home').hidden=true;game.pause();setOverlay({kicker:'TAKE A BREATH',title:'Your orbit can wait.',copy:'Your run is paused. Resume whenever you’re ready.',button:'Resume game ↗'});byId('a-summary').hidden=true;byId('a-practice').hidden=true;byId('a-restart').hidden=false;byId('a-pause').textContent='Resume';if(active)byId('a-start').focus({preventScroll:true});}
-  function resume(){game.resume();byId('a-overlay').hidden=true;byId('a-pause').textContent='Pause';last=performance.now();arena.focus();}
-  function finish(){hud();renderLabels();byId('a-home').hidden=false;
+  function pause(){if(game.status!=='playing')return;byId('a-home').hidden=true;game.pause();animation.stop();draw(0);setOverlay({kicker:'TAKE A BREATH',title:'Your orbit can wait.',copy:'Your run is paused. Resume whenever you’re ready.',button:'Resume game ↗'});byId('a-summary').hidden=true;byId('a-practice').hidden=true;byId('a-restart').hidden=false;byId('a-pause').textContent='Resume';if(active)byId('a-start').focus({preventScroll:true});}
+  function resume(){game.resume();byId('a-overlay').hidden=true;byId('a-pause').textContent='Pause';last=performance.now();arena.focus();animation.start();}
+  function finish(){animation.stop();hud();renderLabels();byId('a-home').hidden=false;
     KeyRushProgress.record({mode:'arcade',label:game.practice.length?game.difficulty+' practice':game.difficulty,wpm:game.wpm,accuracy:game.accuracy,seconds:game.elapsed,score:game.score});
     const previous=readBest(),record=!game.practice.length&&game.score>previous;
     if(record){try{localStorage.setItem(bestKey(),String(game.score));}catch{}}
@@ -42,9 +43,10 @@
     for(const [value,label] of [[game.score,'score'],[game.wpm,'WPM'],[game.accuracy+'%','accuracy'],[game.destroyed,'words cleared']]){const d=document.createElement('div'),v=document.createElement('strong'),l=document.createElement('small');v.textContent=value;l.textContent=label;d.append(v,l);byId('a-summary').append(d);}
     byId('a-summary').hidden=false;byId('a-practice').hidden=game.missed.size===0;byId('a-restart').hidden=true;byId('a-difficulty').disabled=false;byId('a-pause').disabled=true;byId('a-message').textContent='Wave '+game.wave+' reached · Best streak: '+game.bestCombo+' words';bestText();byId('a-start').focus();
   }
+  document.addEventListener('keyrush:backup-restored',()=>bestText());
   document.addEventListener('keyrush:mode',e=>{
     active=e.detail==='arcade';
-    if(!active)pause();else{resize();last=performance.now();}
+    if(!active){pause();animation.stop();}else{resize();last=performance.now();if(game.status==='playing')animation.start();}
   });  byId('a-start').onclick=()=>game.status==='paused'?resume():start();byId('a-restart').onclick=()=>start();byId('a-practice').onclick=()=>start([...game.missed]);byId('a-pause').onclick=()=>game.status==='paused'?resume():pause();
   byId('a-difficulty').onchange=()=>{bestText();if(game.status==='ready'){game=new ArcadeEngine({difficulty:byId('a-difficulty').value});hud();}};
   byId('a-sound').onclick=()=>{sound=!sound;byId('a-sound').textContent=sound?'Sound on':'Sound off';byId('a-sound').setAttribute('aria-pressed',String(sound));if(sound)beep(600);if(game.status==='playing')arena.focus({preventScroll:true});};
@@ -83,5 +85,5 @@
     if(flash>0){if(!reduced){ctx.fillStyle='#ff797919';ctx.fillRect(0,0,width,height);}flash-=dt;}
     if(performance.now()<missUntil){ctx.strokeStyle='#e5a38b';ctx.lineWidth=2;ctx.strokeRect(1,1,width-2,height-2);}
   }
-  function frame(now){const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;if(active){game.update(dt);processEvents();if(game.status==='playing'){hud();renderLabels();}draw(game.status==='playing'?dt:0);}requestAnimationFrame(frame);}bestText();hud();requestAnimationFrame(frame);
+  function frame(now){if(!active||document.hidden||game.status!=='playing')return false;const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;game.update(dt);processEvents();if(game.status==='playing'){hud();renderLabels();}draw(game.status==='playing'?dt:0);return active&&game.status==='playing'&&!document.hidden;}bestText();hud();
 })();

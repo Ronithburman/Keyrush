@@ -38,6 +38,13 @@ test('unavailable audio or storage does not break racing',async()=>{
  await audio.unlock();audio.update(state(),10100);audio.setEnabled(false);assert.equal(audio.enabled,false);
 });
 
+test('solo completion chimes once without a competitive winner rank',async()=>{
+ const {audio,nodes}=setup();await audio.unlock();
+ const finished=state('finished',{solo:true,racers:[{id:'a',finished:true,rank:null}]});
+ audio.update(finished,11000);assert.equal(nodes.length,2);
+ audio.update(finished,11100);assert.equal(nodes.length,2);
+});
+
 test('recent typing builds acceleration around 35 WPM and returns to idle after pauses',()=>{
  const {createThrottle}=require('./dist/race-audio.js'),throttle=createThrottle();
  assert.equal(throttle.speed(0),0);

@@ -1,5 +1,5 @@
 (() => {
-  const sprite='/race-car.png';
+  const sprite='/race-car.webp';
   const colors=[{name:'Cyan',color:'#71e7f2',hue:95},{name:'Violet',color:'#c5a0ff',hue:185},{name:'Coral',color:'#ffa68b',hue:285}];
   let room=null,self=null,lastStage='',celebrationTimer;
   const rows=new Map(),paints=new Map(),completed=new Set();
@@ -35,7 +35,7 @@
       let row=rows.get(racer.id);if(!row){row=lane(racer);rows.set(racer.id,row);parent.append(row);}
       const percent=Math.max(0,Math.min(100,racer.position/state.length*100));
       row.querySelector('strong').textContent=racer.name+(racer.id===self?' · YOU':'');
-      row.querySelector('.lane-rank').textContent=racer.left?'—':racer.rank?'#'+racer.rank:state.state==='waiting'||state.state==='countdown'?'•':'#'+(ordered.findIndex(r=>r.id===racer.id)+1);
+      row.querySelector('.lane-rank').textContent=racer.left?'—':state.solo?'SOLO':racer.rank?'#'+racer.rank:state.state==='waiting'||state.state==='countdown'?'•':'#'+(ordered.findIndex(r=>r.id===racer.id)+1);
       row.querySelector('.lane-detail').textContent=racer.left?'Left race':racer.finished?'Finished · '+racer.wpm+' WPM':racer.reconnecting?'Reconnecting…':Math.round(percent)+'%';
       row.querySelector('.car-mover').style.transform='translateX('+percent+'%)';
       row.classList.toggle('disconnected',racer.left||racer.reconnecting);
@@ -67,7 +67,8 @@
   }
   function podium(state){
     const target=document.getElementById('r-podium');target.replaceChildren();
-    const finishers=state.racers.filter(r=>r.finished&&r.rank<=3).sort((a,b)=>a.rank-b.rank);
+    if(state.solo){target.hidden=true;return;}
+    const finishers=state.racers.filter(r=>r.finished&&r.rank!==null&&r.rank<=3).sort((a,b)=>a.rank-b.rank);
     target.hidden=!finishers.length;
     for(const racer of finishers){const item=document.createElement('div');item.className='podium-place place-'+racer.rank;item.style.setProperty('--lane-color',paintFor(racer.id).color);item.append(car(paintFor(racer.id)));
       const rank=document.createElement('strong');rank.textContent='#'+racer.rank;const name=document.createElement('span');name.textContent=racer.name+(racer.id===self?' · you':'');const stat=document.createElement('small');stat.textContent=racer.wpm+' WPM';item.append(rank,name,stat);target.append(item);}
