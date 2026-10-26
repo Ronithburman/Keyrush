@@ -51,3 +51,21 @@ The preview uses Node 24's SQLite API and applies generated migrations to `.loca
 Edit `db/schema.ts` and run `npm run db:generate` for schema changes. Review and commit Drizzle migrations. Never alter a migration already deployed; generate the next migration instead.
 
 `.openai/hosting.json` identifies the existing Site and the logical `DB` binding. Publish the Worker build and `dist/.openai/drizzle/` together using Sites. The build embeds the frontend assets in the Worker, preserving the existing URL and all four sections.
+
+### Cloudflare Workers
+
+`wrangler.jsonc` configures the `keyrush` Worker and binds the Cloudflare D1 database as `DB`. The configured database is named `keyrush-db`; its ID must belong to the Cloudflare account deploying the Worker.
+
+For the first deployment, run these commands from the project root:
+
+```powershell
+npm ci
+npm run build
+npx wrangler login
+npx wrangler d1 migrations apply keyrush-db --remote
+npx wrangler deploy
+```
+
+Alternatively, after applying the migrations, connect this GitHub repository through Cloudflare Workers Builds. Select branch `main`, use the repository root, set the build command to `npm run build`, and the deploy command to `npx wrangler deploy`. Use Worker name `keyrush` to match the configuration. Apply future database migrations before deploying code that requires them.
+
+Cloudflare serves frontend assets from `dist`; `dist/.assetsignore` excludes the generated server and Sites metadata directories. API requests run through the Worker. Keep the exclusions when changing the build. This deployment creates a separate database from Sites and does not copy existing race data. Export browser-local progress from the old website and import it at the new address to preserve practice history.

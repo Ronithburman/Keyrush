@@ -1,4 +1,5 @@
 node_modules/
+.wrangler/
 .local/
 dist/server/
 dist/.openai/
